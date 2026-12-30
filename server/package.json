@@ -1,0 +1,46 @@
+{
+  "name": "careertrack-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "CareerTrack REST API built with Express, Mongoose, JWT, and Zod",
+  "author": "Shivansh Singh",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0",
+    "npm": ">=10.0.0"
+  },
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint src tests"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^9.14.2",
+    "morgan": "^1.10.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "eslint": "^9.18.0",
+    "globals": "^15.14.0",
+    "mongodb-memory-server": "^12.1.0",
+    "supertest": "^7.0.0",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "esbuild@0.21.5": true,
+    "bcrypt@6.0.0": true,
+    "mongodb-memory-server@12.1.0": true
+  }
+}
