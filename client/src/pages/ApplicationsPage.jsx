@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Briefcase,
@@ -28,19 +28,68 @@ import {
 } from '../utils/constants';
 import { formatDate, getSafeUrl, isDateOverdue } from '../utils/formatters';
 
+const initialQuery = {
+  search: '',
+  status: 'All',
+  employmentType: 'All',
+  sortBy: 'applicationDate',
+  sortOrder: 'desc',
+  page: 1,
+  limit: 10,
+};
+
+const pageButton = 'min-h-10 min-w-10 rounded-lg border px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50';
+const inactiveButton = `${pageButton} border-slate-200 bg-white text-slate-700 enabled:hover:bg-slate-50`;
+
+function Pagination({ meta, onChange }) {
+  const { page, totalPages } = meta;
+  const first = Math.max(1, Math.min(page - 2, totalPages - 4));
+  const pages = Array.from({ length: Math.min(5, totalPages) }, (_, i) => first + i);
+
+  return (
+    <nav aria-label="Applications pagination" className="flex flex-wrap items-center justify-center gap-2">
+      <button type="button" className={inactiveButton} disabled={page === 1} onClick={() => onChange(page - 1)}>
+        Previous
+      </button>
+      {pages.map((number) => (
+        <button
+          key={number}
+          type="button"
+          aria-label={`Page ${number}`}
+          aria-current={number === page ? 'page' : undefined}
+          className={number === page ? `${pageButton} border-indigo-600 bg-indigo-600 text-white` : inactiveButton}
+          onClick={() => onChange(number)}
+        >
+          {number}
+        </button>
+      ))}
+      <button type="button" className={inactiveButton} disabled={page === totalPages} onClick={() => onChange(page + 1)}>
+        Next
+      </button>
+    </nav>
+  );
+}
+
 export function ApplicationsPage() {
   const toast = useToast();
 
-  const [applications, setApplications] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [query, setQuery] = useState(initialQuery);
+  const [response, setResponse] = useState(null);
+  const { search, status: statusFilter, employmentType: typeFilter, sortOrder } = query;
+  const loading = response?.query !== query;
+  const { applications = [], meta, error } = loading ? {} : response;
+  const total = meta?.total;
+  const results = useRef(null);
+  const changePage = (page) => {
+    if (page === query.page) return;
+    results.current.focus();
+    setQuery((current) => ({ ...current, page }));
+  };
+  const refresh = () => setQuery((current) => ({ ...current }));
+  const changeFilters = (changes) =>
+    setQuery((current) => ({ ...current, ...changes, page: 1 }));
 
   const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
-  const [typeFilter, setTypeFilter] = useState('All');
-  const [sortOrder, setSortOrder] = useState('desc');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingApp, setEditingApp] = useState(null);
@@ -51,44 +100,36 @@ export function ApplicationsPage() {
   // Debounce search input
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setSearch(searchInput.trim());
+      const value = searchInput.trim();
+      setQuery((current) => current.search === value
+        ? current
+        : { ...current, search: value, page: 1 });
     }, 300);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  const fetchApplications = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const result = await applicationService.list({
-        search,
-        status: statusFilter,
-        employmentType: typeFilter,
-        sortBy: 'applicationDate',
-        sortOrder,
-        limit: 100,
-      });
-      setApplications(result.applications);
-      setTotal(result.meta?.total ?? result.applications.length);
-    } catch (err) {
-      setError(extractErrorMessage(err, 'Failed to fetch applications.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [search, statusFilter, typeFilter, sortOrder]);
-
   useEffect(() => {
-    fetchApplications();
-  }, [fetchApplications]);
+    let active = true;
+    applicationService.list(query).then(({ applications, meta }) => {
+      if (!active) return;
+      if (query.page > meta.totalPages) {
+        setQuery((current) => current === query
+          ? { ...query, page: meta.totalPages }
+          : current);
+        return;
+      }
+      setResponse({ query, applications, meta });
+    }).catch((err) => {
+      if (active) setResponse({ query, error: extractErrorMessage(err, 'Failed to fetch applications.') });
+    });
+    return () => { active = false; };
+  }, [query]);
 
   const hasActiveFilters = Boolean(search || statusFilter !== 'All' || typeFilter !== 'All');
 
   const clearFilters = () => {
     setSearchInput('');
-    setSearch('');
-    setStatusFilter('All');
-    setTypeFilter('All');
-    setSortOrder('desc');
+    setQuery({ ...initialQuery });
   };
 
   const handleOpenAdd = () => {
@@ -110,16 +151,14 @@ export function ApplicationsPage() {
       await applicationService.create(payload);
       toast.success('Application added successfully.');
     }
-    await fetchApplications();
+    refresh();
   };
 
   const handleStatusChange = async (id, nextStatus) => {
     try {
       const updated = await applicationService.updateStatus(id, nextStatus);
-      setApplications((prev) => prev.map((app) => (app._id === id ? updated : app)));
-      if (selectedApp?._id === id) {
-        setSelectedApp(updated);
-      }
+      refresh();
+      setSelectedApp((app) => app?._id === id ? updated : app);
       toast.success(`Status updated to ${nextStatus}.`);
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Failed to update status.'));
@@ -131,8 +170,7 @@ export function ApplicationsPage() {
     setDeleteLoading(true);
     try {
       await applicationService.remove(deletingApp._id);
-      setApplications((prev) => prev.filter((app) => app._id !== deletingApp._id));
-      setTotal((prev) => Math.max(0, prev - 1));
+      refresh();
       if (selectedApp?._id === deletingApp._id) {
         setSelectedApp(null);
       }
@@ -152,7 +190,7 @@ export function ApplicationsPage() {
         description={
           loading
             ? 'Loading your job applications...'
-            : `${total} ${total === 1 ? 'application' : 'applications'} tracked`
+            : error ? '' : `${total} ${total === 1 ? 'application' : 'applications'} tracked`
         }
         actions={
           <button type="button" onClick={handleOpenAdd} className="btn-primary">
@@ -180,7 +218,7 @@ export function ApplicationsPage() {
                 type="button"
                 onClick={() => {
                   setSearchInput('');
-                  setSearch('');
+                  changeFilters({ search: '' });
                 }}
                 aria-label="Clear search"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600"
@@ -193,7 +231,7 @@ export function ApplicationsPage() {
           <div className="md:col-span-2">
             <select
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
+              onChange={(event) => changeFilters({ status: event.target.value })}
               aria-label="Filter by status"
               className="input-field"
             >
@@ -209,7 +247,7 @@ export function ApplicationsPage() {
           <div className="md:col-span-2">
             <select
               value={typeFilter}
-              onChange={(event) => setTypeFilter(event.target.value)}
+              onChange={(event) => changeFilters({ employmentType: event.target.value })}
               aria-label="Filter by employment type"
               className="input-field"
             >
@@ -225,7 +263,7 @@ export function ApplicationsPage() {
           <div className="md:col-span-3">
             <select
               value={sortOrder}
-              onChange={(event) => setSortOrder(event.target.value)}
+              onChange={(event) => changeFilters({ sortOrder: event.target.value })}
               aria-label="Sort by application date"
               className="input-field"
             >
@@ -250,6 +288,7 @@ export function ApplicationsPage() {
       </div>
 
       {/* Content */}
+      <div ref={results} tabIndex={-1} role="group" aria-label="Application results" className="scroll-mt-20 focus-visible:outline-indigo-600">
       {loading ? (
         <LoadingSpinner label="Fetching applications..." />
       ) : error ? (
@@ -257,7 +296,7 @@ export function ApplicationsPage() {
           <AlertCircle className="mx-auto h-8 w-8 text-rose-500" />
           <h2 className="mt-3 text-base font-semibold text-slate-900">Unable to load records</h2>
           <p className="mt-1 text-sm text-slate-500">{error}</p>
-          <button type="button" onClick={fetchApplications} className="btn-primary mt-4">
+          <button type="button" onClick={refresh} className="btn-primary mt-4">
             Retry
           </button>
         </div>
@@ -488,6 +527,18 @@ export function ApplicationsPage() {
           </div>
         </>
       )}
+
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-3 sm:justify-between">
+        <p role="status" aria-atomic="true" className="text-sm tabular-nums text-slate-600">
+          {applications.length > 0 && (
+            <>Showing {(meta.page - 1) * meta.limit + 1}–{Math.min(meta.page * meta.limit, total)} of {total}</>
+          )}
+        </p>
+        {applications.length > 0 && meta.totalPages > 1 && (
+          <Pagination meta={meta} onChange={changePage} />
+        )}
+      </div>
 
       <ApplicationModal
         open={modalOpen}
