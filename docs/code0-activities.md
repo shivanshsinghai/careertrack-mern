@@ -55,3 +55,63 @@ Pagination depends on the current query. A filter change can invalidate the sele
 ### Limitations
 
 I have not independently verified live multi-page navigation, keyboard accessibility or narrow-screen rendering. The mocked assertions and JSX source checks do not replace an automated frontend test suite.
+
+## Activity 3 — Automated Frontend Testing
+
+**Complete — 11 of 11 component tests passed**
+
+### Problem and objective
+
+Activity 2 introduced server-side pagination. I wanted repeatable regression tests for page changes, competing requests and deletion without needing a running backend or enough live records to fill three pages.
+
+### CodeZero assistance and implementation decisions
+
+CodeZero added the single-run `vitest run` script, an isolated `client/vitest.config.js` and `client/src/pages/ApplicationsPage.test.jsx`. The suite renders the real Applications page inside `ToastProvider` using React Testing Library and jsdom. Production components and services stayed unchanged.
+
+The separate configuration uses the React plugin and points Vite’s environment directory beneath a regular file so it cannot load real environment files. It omits the development proxy. The tests mock Axios creation before imports, allow only queued GET and DELETE requests and fail on unexpected requests. This exercises the real service’s parameter handling, response mapping and error extraction.
+
+Fixtures supply stable IDs, company names, roles, dates, statuses and pagination metadata. Controlled promises determine response order. Fake timers exercise the 300 ms search debounce without sleeps. Each test cleans up the DOM, mocks, timers and browser stubs.
+
+### Dependency setup and resolution
+
+The sandbox denied npm registry access with `EACCES`, and the elevated process could not start. I completed installation manually in the VS Code terminal. To resolve the dependency compatibility conflict and reported vulnerabilities, I selected compatible patched versions and updated the client manifest and lockfile. CodeZero checked the installed versions and retained them.
+
+The verified setup used Node.js 26, Vite 6.4.6, Vitest 5.1.2 and jsdom 31.3.0. Testing Library packages included React 16.3.3, DOM 10.4.2, jest-dom 8.0.0 and user-event 14.6.15. Both final dependency audits reported zero vulnerabilities.
+
+### Behavioral scenarios
+
+1. Show the loading spinner until a single page arrives, then display the record, total and range without pagination controls.
+2. Show the empty state with no table, range text, pagination or retry button.
+3. Display the API error message and offer Retry while hiding results and navigation.
+4. Navigate with Next, Previous and numbered buttons across 21 records. Check rows, totals, ranges 1–10, 11–20 and 21–21, navigation labels, focus, current page and disabled boundaries.
+5. Search from page 2, verify no request at 299 ms and request page 1 with trimmed text at 300 ms.
+6. Change status to Offer on page 2 and verify the page 1 request and results.
+7. Change employment type to Contract on page 2 and verify the page 1 request and results.
+8. Select oldest first on page 2 and verify ascending date order in the page 1 request and the returned results.
+9. Keep newer filtered results and their range when an older request succeeds late.
+10. Keep newer filtered results and their range when an older request fails late.
+11. Confirm deletion of record 21, verify its DELETE request and success notification, then recover from an empty page 3 to page 2 showing 11–20 of 20 with Next disabled.
+
+### Initial failure and correction
+
+My first independent run passed 10 of 11 tests in 3.40 seconds. The deletion test reached the correct range, but the page helper queried a single `status` role. Both the range and the success toast used that role. CodeZero changed the test to locate the exact range text and verify its role separately, then explicitly checked the “Application deleted.” notification. Both accessible roles and all 11 scenarios were preserved.
+
+### My independent verification and results
+
+The sandbox blocked esbuild from loading the test and build configurations, so I verified both commands independently in the VS Code terminal.
+
+| Check | Result |
+| --- | --- |
+| `npm.cmd --prefix client test` | 11/11 tests and 1/1 test files passed in 2.56 seconds |
+| `npm.cmd --prefix client run lint` | ESLint passed |
+| `npm.cmd --prefix client run build` | Passed in 6.31 seconds with 2,089 modules transformed |
+| Production JavaScript bundle | 733.63 kB, 213.52 kB gzipped |
+| Git diff check | Passed |
+| Full frontend dependency audit | 0 vulnerabilities |
+| Production dependency audit | 0 vulnerabilities |
+
+### What I learned and remaining limitations
+
+Controlling time and response order made race conditions reproducible. The deletion failure also showed why tests should distinguish simultaneous status announcements by their content.
+
+These are automated component tests in jsdom. Live browser end-to-end testing is still needed to verify the real API and database together, responsive layout, keyboard interaction and screen reader announcements. The production bundle size matches Activity 2 at the reported precision. Bundle optimization remains separate work.
