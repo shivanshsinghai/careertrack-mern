@@ -1,11 +1,25 @@
 # Code0 Development Activities Log
 
-> **Important Note:** Frigga Cloud requires **genuine Code0 usage** for 3–5 development activities. The entries below are **placeholders only** and do **not** represent completed Code0 usage. Antigravity is not Code0. Update this file accurately after completing each genuine Code0 session.
+## Activity 1 — MongoDB Connectivity Debugging and Database Resilience
 
-| # | Development Activity | Status | Code0 Prompt / Task Summary | Files Modified | Outcome / Review Notes |
-| --- | --- | --- | --- | --- | --- |
-| 1 | _[Pending genuine Code0 activity — e.g., Refactor/extend backend validation or query filter]_ | Pending | _TODO: Record actual prompt used in Code0_ | _TODO_ | _TODO_ |
-| 2 | _[Pending genuine Code0 activity — e.g., Add unit/integration tests for an edge case]_ | Pending | _TODO: Record actual prompt used in Code0_ | _TODO_ | _TODO_ |
-| 3 | _[Pending genuine Code0 activity — e.g., Enhance UI component accessibility or empty states]_ | Pending | _TODO: Record actual prompt used in Code0_ | _TODO_ | _TODO_ |
-| 4 | _[Optional — e.g., Add CSV export or pagination controls]_ | Pending | _TODO: Record actual prompt used in Code0_ | _TODO_ | _TODO_ |
-| 5 | _[Optional — e.g., Security audit or performance review]_ | Pending | _TODO: Record actual prompt used in Code0_ | _TODO_ | _TODO_ |
+**Completed and independently verified**
+
+### Problem and investigation
+
+CareerTrack could not connect to MongoDB Atlas. I investigated Atlas network access, updated the IP Access List and confirmed that connectivity and database pings recovered. My next objective was to make future outages visible without changing authentication, business logic or existing connection timeouts.
+
+### CodeZero assistance
+
+CodeZero reviewed the backend and implemented connection lifecycle logging, sanitized error reporting and HTTP 503 responses for temporary connectivity failures, including connection pool interruptions. The health endpoint now checks connection state and runs a ping with a one-second budget. It preserves the healthy response and prevents caching.
+
+CodeZero added regression tests and isolated the backend suites from development and production configuration. Tests disable environment-file loading, mock dotenv and use synthetic settings. Setup starts MongoMemoryServer and stops on failure. Cleanup checks the client, database and local endpoint before deleting test data.
+
+### My verification and outcome
+
+I independently ran the backend suite, lint and Git whitespace check. All 39 tests passed across four suites in 16.04 seconds. Lint and the whitespace check passed. I reviewed and approved the changes.
+
+The incident showed me why a running API needs a separate database readiness check. Restoring Atlas access fixed the original outage. The backend changes make future failures easier to identify without exposing connection details.
+
+### Limitations
+
+Outage and recovery tests simulated failures. I did not deliberately interrupt live Atlas access. Two regression cases import internal MongoDB driver classes and may need updates after a driver upgrade.

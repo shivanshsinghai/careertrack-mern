@@ -49,3 +49,6 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Local workspace metadata
+.code0/

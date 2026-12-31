@@ -1,4 +1,5 @@
 import { ApiError } from '../utils/ApiError.js';
+import { isConnectivityError, isDatabaseError, logFailure } from '../config/db.js';
 
 export function notFoundHandler(req, _res, next) {
   next(new ApiError(404, `Route not found: ${req.method} ${req.originalUrl}`));
@@ -40,7 +41,14 @@ export function errorHandler(err, _req, res, _next) {
     message = 'Invalid JSON request payload.';
   }
 
-  if (statusCode >= 500 && process.env.NODE_ENV === 'production') {
+  if (statusCode >= 500 && isConnectivityError(err)) {
+    logFailure('MongoDB request failed', err);
+    return res.status(503).json({ success: false, message: 'Service temporarily unavailable.' });
+  }
+
+  const databaseError = isDatabaseError(err);
+  if (statusCode >= 500 && databaseError) logFailure('MongoDB request failed', err);
+  if (statusCode >= 500 && (databaseError || process.env.NODE_ENV === 'production')) {
     message = 'An unexpected server error occurred. Please try again later.';
     errors = null;
   }
